@@ -2,8 +2,9 @@
 const FILLERS = ['えーと', 'えっと', 'えー', 'あのー', 'あの', 'うーん', 'まあ', 'なんか'];
 
 export class VoiceAnalyzer {
-  constructor({ useSpeech = true } = {}) {
+  constructor({ useSpeech = true, onText = null } = {}) {
     this.useSpeech = useSpeech;
+    this.onText = onText; // 聞き取れた言葉をそのつど知らせる（「不安」でメイちゃんを呼ぶため）
     this.speechAvailable = false;
     this.stopped = false;
   }
@@ -71,6 +72,7 @@ export class VoiceAnalyzer {
         const text = e.results[i][0].transcript.replace(/\s/g, '');
         this.chars += text.length;
         this.lastText = text.slice(-30);
+        try { this.onText?.(text); } catch (err) { console.error(err); }
         let rest = text;
         for (const f of FILLERS) {
           const n = rest.split(f).length - 1;
@@ -97,6 +99,7 @@ export class VoiceAnalyzer {
       longestSilenceSec: +this.longestSilence.toFixed(1),
       speakingRatio: +Math.min(1, n / (minutes * 600)).toFixed(2), // 声が出ていた時間の割合
       volumeVariation: mean ? +(sd / mean).toFixed(2) : 0,
+      volumeDb: mean ? +(20 * Math.log10(mean)).toFixed(1) : null, // 声が出ているときの平均音量（ふりかえり用）
       charsPerMin: this.speechAvailable ? Math.round(this.chars / minutes) : null,
       fillerCount: this.speechAvailable ? this.fillers : null
     };
