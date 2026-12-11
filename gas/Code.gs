@@ -6,6 +6,7 @@
  *
  * 記録するもの（学籍番号ごとの「その人らしさ」）
  *   users    : 学籍番号・発表回数・メイちゃんと一緒か卒業したか・その人の「いつも」(baseline)・重み(weights)
+ *              ・パスワード（ハッシュにして保存）・ログイン中の合言葉（token）
  *   sessions : 発表ごとの8方向の結果（0〜1）・えらんだ気持ち・いちばんよっていた向き
  *   events   : ログイン・卒業・呼びもどし などの出来事
  * 音声・映像・話した言葉は受け取りません。
@@ -13,12 +14,13 @@
 
 const AXES = ['joy', 'trust', 'fear', 'surprise', 'sadness', 'disgust', 'anger', 'anticipation'];
 const SHEETS = {
-  users: ['studentId', 'createdAt', 'lastSeenAt', 'sessions', 'status', 'graduatedAt', 'returnedAt', 'askedAtSession', 'baseline', 'weights'],
+  users: ['studentId', 'createdAt', 'lastSeenAt', 'sessions', 'status', 'graduatedAt', 'returnedAt', 'askedAtSession', 'baseline', 'weights', 'password', 'tokens'],
   sessions: ['savedAt', 'studentId', 'sessionId', 'sessionNo', 'slides', 'sensors'].concat(AXES, ['leaning', 'felt']),
   events: ['at', 'studentId', 'type', 'detail']
 };
 const STATUS = ['with', 'graduated'];
 const HISTORY_MAX = 60;
+const TOKENS_MAX = 5; // 同時にログインしておける端末の数
 
 // ---------- はじめに一度だけ ----------
 // エディタ上部の関数メニューで「setup」を選んで「実行」すると、
@@ -45,8 +47,11 @@ function doPost(e) {
   const lock = LockService.getScriptLock();
   try {
     lock.waitLock(10000);
+    if (req.action === 'login') return json(login(id, req.password));
+    if (req.action === 'resume') return json(resume(id, req.token));
+    // ここから先は、ログインで渡した合言葉（token）がないと読み書きできない
+    if (!checkToken(findUser(id), req.token)) return json({ ok: false, error: 'bad_token' });
     switch (req.action) {
-      case 'login': return json(login(id));
       case 'saveSession': return json(saveSession(id, req));
       case 'forgetSession': return json(forgetSession(id, req));
       case 'setStatus': return json(setStatus(id, req));
@@ -61,19 +66,48 @@ function doPost(e) {
 }
 
 // ---------- 動き ----------
-function login(id) {
+// 学籍番号＋パスワードでログイン
+// - はじめての学籍番号：そのパスワードで登録する
+// - password 列が空の人（前の版から使っている人）：はじめに入れたパスワードを登録する
+// - password 列に先生が手で書いたパスワード（ハッシュでない文字）：それと同じならOK。OKのあとハッシュに置きかえる
+function login(id, password) {
+  const pw = String(password || '');
+  if (pw.length < 4 || pw.length > 64) return { ok: false, error: 'bad_password_format' };
   let user = findUser(id);
+  const hash = hashPassword(id, pw);
   if (!user) {
     const now = new Date();
-    sheet('users').appendRow([id, now, now, 0, 'with', '', '', -99, '', '']);
+    sheet('users').appendRow([id, now, now, 0, 'with', '', '', -99, '', '', hash, '']);
     logEvent(id, 'signup', '');
     user = findUser(id);
   } else {
+    const stored = String(user.password || '');
+    const ok = !stored || stored === hash || (!/^[0-9a-f]{64}$/.test(stored) && stored === pw);
+    if (!ok) { logEvent(id, 'login_failed', ''); return { ok: false, error: 'bad_password' }; }
+    if (stored !== hash) setCells('users', user.row, { password: hash });
     setCells('users', user.row, { lastSeenAt: new Date() });
     logEvent(id, 'login', '');
   }
+  const token = Utilities.getUuid();
+  const tokens = [token].concat(parse(user.tokens) || []).slice(0, TOKENS_MAX);
+  setCells('users', user.row, { tokens: JSON.stringify(tokens) });
+  return userData(findUser(id), token);
+}
+
+// 同じタブで再読みこみしたとき：合言葉（token）でログインをつづける
+function resume(id, token) {
+  const user = findUser(id);
+  if (!checkToken(user, token)) return { ok: false, error: 'bad_token' };
+  setCells('users', user.row, { lastSeenAt: new Date() });
+  return userData(user, token);
+}
+
+function userData(user, token) {
+  const id = String(user.studentId);
   return {
     ok: true,
+    passwordChecked: true,
+    token: token,
     studentId: id,
     status: user.status || 'with',
     sessions: Number(user.sessions) || 0,
@@ -154,6 +188,17 @@ function setStatus(id, req) {
   return { ok: true };
 }
 
+// ---------- パスワードと合言葉 ----------
+function hashPassword(id, pw) {
+  const bytes = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, 'matie:' + id + ':' + pw, Utilities.Charset.UTF_8);
+  return bytes.map(function (b) { return ('0' + (b & 255).toString(16)).slice(-2); }).join('');
+}
+
+function checkToken(user, token) {
+  if (!user || !token) return false;
+  return (parse(user.tokens) || []).indexOf(String(token)) >= 0;
+}
+
 // ---------- シートの読み書き ----------
 function sheet(name) {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
@@ -165,6 +210,10 @@ function sheet(name) {
     sh.getRange('A:A').setNumberFormat('@'); // 学籍番号の先頭0が消えないように
     if (name === 'sessions') sh.getRange('B:C').setNumberFormat('@');
     if (name === 'events') sh.getRange('B:B').setNumberFormat('@');
+    if (name === 'users') sh.getRange('K:K').setNumberFormat('@'); // 先生が書くパスワードの先頭0を守る
+  } else if (sh.getLastColumn() < SHEETS[name].length) {
+    // 前の版で作ったシートには、足りない見出し（password・tokens など）を書き足す
+    sh.getRange(1, 1, 1, SHEETS[name].length).setValues([SHEETS[name]]).setFontWeight('bold');
   }
   return sh;
 }
@@ -268,9 +317,4 @@ function parse(s) {
 
 function json(o) {
   return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON);
-}
-function setup() {
-  const ss = SpreadsheetApp.getActiveSpreadsheet();
-  Object.keys(SHEETS).forEach(function (name) { sheet(name); });
-  console.log('準備できました：' + ss.getName() + ' に users / sessions / events があります');
 }

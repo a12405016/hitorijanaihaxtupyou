@@ -64,7 +64,7 @@ h1 {
 .hero-buddy .bubble { margin-bottom: 4px; }
 
 .card {
-  background: var(--paper); border: 2.5px solid var(--ink); border-radius: 22px;
+  background: var(--paper); border: 1.5px solid var(--ink); border-radius: 22px;
   padding: 22px clamp(16px, 3vw, 28px); margin-top: 18px;
 }
 .card h2 { margin: 0 0 8px; font-size: 21px; font-weight: 900; display: flex; align-items: center; gap: 10px; }
@@ -355,7 +355,7 @@ body > .warm-background { position: fixed; inset: 0; z-index: -1; }
 .emo-words ul { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 10px; }
 .emo-words li {
   font-weight: 700; font-size: 17px; line-height: 1.6;
-  background: #fff; border: 2.5px solid var(--ink); border-radius: 16px; padding: 10px 14px;
+  background: #fff; border: 1.5px solid var(--ink); border-radius: 16px; padding: 10px 14px;
   box-shadow: 3px 3px 0 var(--yellow);
 }
 .emo-words .emo-gap { margin-top: 14px; }
@@ -412,3 +412,243 @@ body > .warm-background { position: fixed; inset: 0; z-index: -1; }
 @media (prefers-reduced-motion: reduce) {
   #reflect-chara.farewell { animation: none; opacity: .25; }
 }
+
+/* ---------- Live2D メイちゃん（matie-mei-live2d から移植） ---------- */
+/* Transparent Live2D canvas occupies the existing companion position. */
+.mei-setup-host { width: 170px; height: 200px; }
+.mei-presenter-slot { position: relative; flex-shrink: 0; width: clamp(130px, 17vw, 250px); height: 100%; max-height: 260px; }
+.mei-presenter-host { width: 100%; height: 100%; }
+.mei-setup-host canvas, .mei-presenter-host canvas { display: block; width: 100%; height: 100%; }
+.mei-setup-host, .mei-presenter-host { position: relative; overflow: visible; }
+.mei-setup-host canvas, .mei-presenter-host canvas {
+  position: absolute; left: 50%; top: 50%; width: 300%; height: 300%;
+  transform: translate(-50%, -50%); pointer-events: none;
+}
+.presenter .buddy .bubble { z-index: 2; }
+.presenter .buddy .mei-presenter-slot img { width: 100%; max-width: 100%; height: 100%; }
+#mei-presenter-status { position: absolute; inset: 0; margin: 0; display: grid; place-items: center; font-size: 12px; padding: 12px; color: var(--ink); background: rgba(255,255,255,.85); border-radius: 14px; }
+#mei-status { margin: 0; }
+#mei-status.error { color: #a53724; }
+#character-kind { font: inherit; padding: 8px 12px; max-width: 100%; border: 2px solid #c9d6e3; border-radius: 12px; background: #fff; }
+@media (max-width: 700px) {
+ .mei-presenter-slot { width: 100px; max-width: 35%; }
+}
+
+/* Keep the entire Live2D rendering surface below the speech bubbles. */
+.presenter .buddy, .hero-buddy { isolation: isolate; }
+.mei-presenter-slot, .mei-setup-host { position: relative; z-index: 0; }
+.mei-presenter-host canvas, .mei-setup-host canvas { z-index: 0; }
+.presenter .buddy .bubble, .hero-buddy .bubble { position: relative; z-index: 2; }
+
+/* Suppress text/image selection only during companion interaction. */
+html.mei-dragging, html.mei-dragging * { user-select: none !important; -webkit-user-select: none !important; }
+.mei-setup-host, .mei-presenter-host { touch-action: none; }
+
+/* 見守り中のお知らせ（キャラなしのふきだし）ではLive2Dも出さない */
+#buddy.system .mei-presenter-slot { display: none; }
+
+/* ================================================================
+   2026-12-11 追加：ログイン画面・チュートリアル・卒業の画面
+   ================================================================ */
+:root { --matie-orange: #ffb22e; --matie-orange-deep: #e0921c; --line: 1.5px; }
+
+/* ---------- 画面の切り替え（ディゾルブ） ---------- */
+.leaving { position: fixed !important; left: 0; right: 0; z-index: 40; pointer-events: none; transition: opacity .6s ease; }
+.leaving.gone { opacity: 0; }
+.entering { opacity: 0; transition: opacity .6s ease; }
+.entering.shown { opacity: 1; }
+@media (prefers-reduced-motion: reduce) { .leaving, .entering { transition: none; } }
+
+/* ---------- ログイン画面 ---------- */
+.login-screen { min-height: 100vh; display: grid; place-items: center; padding: 24px; }
+.login-panel {
+  width: min(900px, 100%); background: rgba(255, 255, 255, .9);
+  border: var(--line) solid var(--ink); border-radius: 30px; padding: 30px clamp(20px, 4vw, 52px) 34px;
+}
+.login-brand { text-align: center; }
+.login-brand img { width: min(360px, 72%); height: auto; display: block; margin: 0 auto; }
+.login-catch { margin: 6px 0 0; font-weight: 700; color: var(--sky-deep); }
+.login-body { display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr); gap: clamp(16px, 4vw, 48px); align-items: center; margin-top: 18px; }
+.login-buddy { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.login-buddy img { width: min(230px, 100%); animation: float 3s ease-in-out infinite; }
+.login-title { font-size: 26px; padding: 0 0 10px; margin: 0 0 4px; }
+.login-form { display: flex; flex-direction: column; gap: 12px; }
+.field.stack { flex-direction: column; align-items: stretch; gap: 6px; }
+.field.stack input { width: 100%; letter-spacing: .04em; }
+#student-id { text-transform: uppercase; }
+.pw-row { display: flex; gap: 8px; align-items: center; }
+.pw-row input { flex: 1; min-width: 0; }
+.pw-toggle { padding: 6px 12px; font-size: 13px; }
+.small-hint { margin: -4px 0 0; font-size: 13px; }
+.login-form .consent { font-weight: 700; font-size: 14px; line-height: 1.6; }
+.login-submit { font-size: 18px; padding: 12px 18px; }
+.login-msg { margin: 0; min-height: 1.4em; font-weight: 700; color: #a3401b; }
+.link-btn { font: inherit; font-size: 14px; font-weight: 700; color: var(--sky-deep); background: none; border: 0; padding: 4px; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; align-self: center; }
+.link-btn:focus-visible { outline: 3px solid var(--yellow); outline-offset: 2px; }
+@media (max-width: 720px) {
+  .login-body { grid-template-columns: 1fr; }
+  .login-buddy img { width: 150px; }
+}
+
+/* 準備画面の上：だれでログインしているか */
+.account-bar {
+  display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px;
+  background: rgba(255, 255, 255, .88); border: var(--line) solid var(--ink); border-radius: 18px; padding: 10px 16px;
+}
+.account-bar p { margin: 0; }
+.account-bar .btn { padding: 6px 14px; font-size: 13.5px; }
+
+/* ---------- チュートリアル（PDF「チュートリアル画面」に合わせた見た目） ---------- */
+.screen.tutorial, .screen.graduation {
+  min-height: 100vh; display: flex; flex-direction: column; position: relative;
+  background: var(--matie-orange); overflow: hidden;
+}
+.tut-skip { position: absolute; top: 16px; right: 20px; z-index: 6; background: rgba(255, 255, 255, .85); }
+.tut-stage { position: relative; flex: 1; min-height: 540px; }
+.tut-step { position: absolute; inset: 0; opacity: 0; pointer-events: none; transition: opacity .6s ease; }
+.tut-step.active { opacity: 1; pointer-events: auto; }
+@media (prefers-reduced-motion: reduce) { .tut-step { transition: none; } }
+
+/* ふきだし（細い線・角丸） */
+.tut-say {
+  position: absolute; z-index: 2; background: #fff; border: var(--line) solid var(--ink); border-radius: 44px;
+  padding: 22px 28px; font-weight: 700; font-size: clamp(15px, 1.5vw, 19px); line-height: 1.9;
+}
+.tut-say p { margin: 0; }
+.tut-say::before, .tut-say::after { content: ''; position: absolute; width: 30px; height: 22px; }
+.tut-say::before { background: var(--ink); }
+.tut-say::after { background: #fff; }
+/* しっぽ：右下（左のふきだし）・左下（右のふきだし） */
+.tut-say-left::before { right: -22px; bottom: 18px; clip-path: polygon(0 0, 100% 100%, 0 70%); }
+.tut-say-left::after { right: -19px; bottom: 19.5px; clip-path: polygon(0 0, 100% 100%, 0 70%); width: 27px; height: 19px; }
+.tut-say-right::before, .tut-say-big::before { left: -22px; bottom: 18px; clip-path: polygon(100% 0, 0 100%, 100% 70%); }
+.tut-say-right::after, .tut-say-big::after { left: -19px; bottom: 19.5px; clip-path: polygon(100% 0, 0 100%, 100% 70%); width: 27px; height: 19px; }
+
+/* 1・2：はじめまして */
+.tut-oval { position: absolute; left: -6%; right: -6%; top: -14%; bottom: -14%; background: #fff; border-radius: 50%; }
+.tut-logo { position: absolute; z-index: 1; left: 50%; top: 4%; transform: translateX(-50%); width: min(430px, 40vw); height: auto; }
+.tut-mei { position: absolute; z-index: 1; left: 50%; bottom: 3%; transform: translateX(-50%); width: min(300px, 25vw); height: auto; animation: float 3s ease-in-out infinite; }
+.tut-say-left { left: max(4%, calc(50% - 560px)); top: 42%; width: min(390px, 30vw); }
+.tut-say-right { right: max(4%, calc(50% - 580px)); top: 30%; width: min(420px, 32vw); }
+.tut-say-wide { top: 36%; width: min(460px, 36vw); }
+
+/* 3〜6：画面の説明 */
+.tut-explain { padding: 22px clamp(16px, 4vw, 64px) 0; }
+.tut-panel { max-width: 1180px; height: 100%; margin: 0 auto; }
+.tut-rows {
+  position: relative; display: grid; grid-template-columns: 56% 44%; align-content: start;
+  height: 100%; padding-bottom: 10px;
+}
+.tut-rows::before { content: ''; position: absolute; left: 0; top: -60px; bottom: 0; width: 56%; background: #fff; border-radius: 34px; }
+.tut-title { position: relative; z-index: 1; margin: 0 0 6px; padding: 0 0 0 28px; font-size: clamp(22px, 2.4vw, 30px); font-weight: 900; height: 54px; display: flex; align-items: center; gap: 12px; }
+.tut-title small { font-size: 14px; color: var(--muted); font-weight: 700; }
+.tut-panel { position: relative; display: flex; flex-direction: column; }
+.tut-panel .tut-title { width: 56%; }
+.tut-panel .tut-rows { flex: 1; min-height: 0; }
+.tut-panel .tut-rows::before { top: -60px; }
+.tut-row { display: contents; }
+.tut-shot {
+  position: relative; z-index: 1; justify-self: center; align-self: center; margin: 8px 24px;
+  max-width: calc(100% - 48px); max-height: calc((100vh - 230px) / 2); width: auto; height: auto;
+  border-radius: 12px; box-shadow: 0 6px 22px rgba(120, 70, 0, .18); border: 1px solid rgba(26, 26, 26, .12);
+}
+.tut-rows:has(> .tut-row:nth-child(3)) .tut-shot { max-height: calc((100vh - 250px) / 3); }
+.tut-shot-small { max-height: calc((100vh - 230px) / 3); }
+.tut-note {
+  position: relative; z-index: 1; align-self: center; margin: 8px 0 8px 34px;
+  background: #fff; border: var(--line) solid var(--ink); border-radius: 38px; padding: 16px 24px;
+  box-shadow: 14px 14px 0 var(--matie-orange-deep);
+}
+.tut-note::before, .tut-note::after { content: ''; position: absolute; top: 50%; }
+.tut-note::before { left: -24px; width: 26px; height: 22px; margin-top: -4px; background: var(--ink); clip-path: polygon(100% 0, 0 100%, 100% 60%); }
+.tut-note::after { left: -21px; width: 23px; height: 19px; margin-top: -2.5px; background: #fff; clip-path: polygon(100% 0, 0 100%, 100% 60%); }
+.tut-note h3 { margin: 0 0 4px; font-size: clamp(16px, 1.6vw, 20px); font-weight: 900; }
+.tut-note p { margin: 0; font-size: clamp(13.5px, 1.25vw, 16px); line-height: 1.75; font-weight: 700; }
+
+/* 7：さいご（旗を持ったメイちゃん） */
+.tut-say-big { left: 50%; top: 16%; transform: translateX(-62%); width: min(600px, 62vw); text-align: center; font-size: clamp(20px, 2.4vw, 30px); padding: 40px 36px; border-radius: 56px; }
+.tut-say-big::before { left: auto; right: 70px; bottom: -22px; width: 34px; height: 24px; clip-path: polygon(0 0, 100% 100%, 70% 0); }
+.tut-say-big::after { left: auto; right: 72.5px; bottom: -18.5px; width: 30px; height: 21px; clip-path: polygon(0 0, 100% 100%, 70% 0); }
+.tut-mei-flag { left: auto; right: max(4%, calc(50% - 560px)); transform: none; bottom: 2%; width: min(460px, 38vw); }
+
+/* 下の移動ボタン */
+.tut-nav { position: relative; z-index: 5; display: flex; justify-content: center; align-items: center; gap: 24px; padding: 14px 16px 22px; }
+.tut-nav .btn { min-width: 130px; }
+.tut-dots { display: flex; gap: 10px; list-style: none; margin: 0; padding: 0; }
+.tut-dots li { width: 11px; height: 11px; border-radius: 50%; background: #fff; border: var(--line) solid var(--ink); transition: background .3s; }
+.tut-dots li.on { background: var(--ink); }
+
+@media (max-width: 760px) {
+  .tut-say-left, .tut-say-right, .tut-say-wide { position: absolute; left: 6%; right: 6%; width: auto; }
+  .tut-say-left { top: 24%; } .tut-say-right { top: 46%; }
+  .tut-say-left::before, .tut-say-left::after, .tut-say-right::before, .tut-say-right::after { display: none; }
+  .tut-logo { width: 60vw; } .tut-mei { width: 34vw; }
+  .tut-rows { grid-template-columns: 1fr; }
+  .tut-rows::before, .tut-panel .tut-title { width: 100%; }
+  .tut-note { margin: 4px 8px 14px; } .tut-note::before, .tut-note::after { display: none; }
+  .tut-stage { min-height: 760px; }
+  .tut-say-big { transform: translateX(-50%); width: 88vw; }
+  .tut-mei-flag { width: 60vw; }
+}
+
+/* ---------- 卒業の画面 ---------- */
+.grad-stage { position: relative; flex: 1; min-height: 540px; }
+.grad-stage::before { content: ''; position: absolute; left: -6%; right: -6%; top: -14%; bottom: -14%; background: #fff; border-radius: 50%; }
+.grad-title {
+  position: absolute; z-index: 1; left: 50%; top: 5%; transform: translateX(-50%); white-space: nowrap;
+  font-size: clamp(28px, 3.4vw, 44px); outline: none;
+}
+.grad-say { top: 22%; transition: opacity .8s ease; }
+.grad-say.gone { opacity: 0; }
+#grad-line.fade { animation: gradFade .6s ease; }
+@keyframes gradFade { from { opacity: 0; } to { opacity: 1; } }
+.grad-mei { position: absolute; z-index: 1; right: max(6%, calc(50% - 520px)); bottom: 3%; width: min(440px, 36vw); height: auto; max-height: 60%; object-fit: contain; }
+.grad-mei.farewell { animation: farewell 3.2s ease-in forwards; }
+.grad-after {
+  position: absolute; z-index: 2; left: 50%; top: 34%; transform: translateX(-50%); width: min(560px, 88vw);
+  background: #fffbea; border: var(--line) solid var(--ink); border-radius: 24px; padding: 22px 26px;
+  font-weight: 700; font-size: 17px; line-height: 1.9; text-align: center;
+  animation: gradFade 1.2s ease 1.6s both;
+}
+.grad-after p { margin: 0; }
+@media (prefers-reduced-motion: reduce) {
+  .grad-mei.farewell { animation: none; opacity: .2; }
+  .grad-after, #grad-line.fade { animation: none; }
+}
+
+/* 微調整 */
+.tut-mei { left: 0; right: 0; margin: 0 auto; transform: none; }
+.tut-mei-flag { left: auto; margin: 0; }
+.tut-say-left { width: min(440px, 33vw); }
+.tut-say-big { width: min(720px, 66vw); font-size: clamp(20px, 2.2vw, 28px); }
+.login-title { align-self: flex-start; }
+.login-form .consent { display: grid; grid-template-columns: auto 1fr; column-gap: 8px; align-items: start; }
+.login-form .consent input { margin: 5px 0 0; }
+.login-form .consent small { grid-column: 2; margin-top: 4px; }
+.tut-panel .tut-rows { align-content: space-evenly; }
+.grad-after { width: min(640px, 90vw); }
+.grad-say { width: min(780px, 70vw); }
+
+/* ---------- 不安についてのアンケート（準備画面の上） ---------- */
+.survey-row {
+  flex-basis: 100%; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px;
+  margin-top: 2px; padding: 10px 12px; border-radius: 14px; background: #fff4dc;
+}
+.survey-row p { margin: 0; font-weight: 700; font-size: 14.5px; }
+.survey-row.done { background: #f2f6fa; }
+.survey-row.done p { font-weight: 500; color: var(--muted); }
+.account-bar .survey-row .btn { padding: 6px 16px; }
+.survey-row:not(.done) .btn { background: var(--yellow); }
+.survey-dialog {
+  width: min(760px, 94vw); height: min(860px, 92vh); padding: 18px 20px; border: var(--line) solid var(--ink);
+  border-radius: 24px; background: #fff; color: var(--ink); font-family: inherit;
+  display: flex; flex-direction: column; gap: 8px;
+}
+.survey-dialog:not([open]) { display: none; }
+.survey-dialog::backdrop { background: rgba(30, 20, 0, .35); }
+.survey-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.survey-head h2 { margin: 0; font-size: 19px; font-weight: 900; }
+.survey-note { margin: 0; font-size: 13px; }
+.survey-frame { flex: 1; width: 100%; border: 1px solid #e3e8ee; border-radius: 14px; background: #fafafa; }
+.survey-foot { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+.survey-foot a { font-size: 13.5px; font-weight: 700; color: var(--sky-deep); }

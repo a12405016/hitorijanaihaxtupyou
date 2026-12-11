@@ -1,0 +1,46 @@
+{
+  "Version": 3,
+  "FileReferences": {
+    "Moc": "mei.moc3",
+    "Textures": [
+      "texture_00.png"
+    ],
+    "Physics": "mei.physics3.json",
+    "DisplayInfo": "mei.cdi3.json",
+    "Motions": {
+      "hello": [
+        {
+          "File": "hello.motion3.json",
+          "FadeInTime": 0.35,
+          "FadeOutTime": 0.5
+        }
+      ],
+      "happy": [
+        {
+          "File": "happy.motion3.json",
+          "FadeInTime": 0.35,
+          "FadeOutTime": 0.5
+        }
+      ],
+      "surprised": [
+        {
+          "File": "surprised.motion3.json",
+          "FadeInTime": 0.35,
+          "FadeOutTime": 0.5
+        }
+      ]
+    }
+  },
+  "Groups": [
+    {
+      "Target": "Parameter",
+      "Name": "EyeBlink",
+      "Ids": []
+    },
+    {
+      "Target": "Parameter",
+      "Name": "LipSync",
+      "Ids": []
+    }
+  ]
+}

@@ -13,6 +13,7 @@ const ss = {
 };
 
 let uid = 'local';
+let token = '';
 const listeners = new Set();
 
 // 以前の版（学籍番号なし）の記録を 'local' に引っ越す
@@ -46,7 +47,7 @@ async function call(action, body = {}) {
     const res = await fetch(SHEET_API, {
       method: 'POST',
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify({ action, studentId: uid, ...body }),
+      body: JSON.stringify({ action, studentId: uid, token, ...body }),
       redirect: 'follow',
       signal: ctrl.signal
     });
@@ -82,13 +83,24 @@ async function send(action, body, key) {
 }
 
 // ---------- ログイン ----------
-export async function login(studentId) {
+// 学籍番号＋パスワード。はじめての学籍番号なら、そのパスワードで登録される（スプレッドシート側で判定）
+export const validPassword = (v) => String(v || '').length >= 4 && String(v || '').length <= 64;
+
+export async function login(studentId, password) {
   const id = String(studentId || '').trim().toUpperCase();
   if (!validId(id)) throw new Error('bad_student_id');
-  const prev = uid;
+  if (!validPassword(password)) throw new Error('bad_password_format');
+  return enter(id, 'login', { password: String(password) });
+}
+
+async function enter(id, action, body) {
+  const prevUid = uid, prevToken = token;
   uid = id;
   try {
-    const data = await call('login');
+    const data = await call(action, body);
+    // 古いApps Script（パスワードを確かめない版）のままなら、ログインさせない
+    if (!data.passwordChecked || !data.token) throw new Error('old_server');
+    token = data.token;
     // スプレッドシートの記録を正として、このブラウザに写す
     data.baseline ? profile.set('baseline', data.baseline) : profile.del('baseline');
     data.weights ? profile.set('weights', data.weights) : profile.del('weights');
@@ -96,26 +108,31 @@ export async function login(studentId) {
     profile.set('status', data.status || 'with');
     profile.set('askedAt', Number.isFinite(data.askedAtSession) ? data.askedAtSession : -99);
     ss.set('auth:uid', id);
+    ss.set('auth:token', token);
     await flush();
     changed();
     return data;
   } catch (e) {
-    uid = prev;
+    uid = prevUid; token = prevToken;
     throw e;
   }
 }
 
 export function logout() {
   uid = 'local';
+  token = '';
   ss.set('auth:uid', null);
+  ss.set('auth:token', null);
   changed();
 }
 
-// 同じタブで再読みこみしたときは、ログインをつづける
+// 同じタブで再読みこみしたときは、ログインをつづける（パスワードは保存せず、合言葉tokenで）
 export async function resume() {
-  const id = ss.get('auth:uid');
-  if (!id || !isConfigured()) return null;
-  try { return await login(id); } catch { uid = 'local'; return null; }
+  const id = ss.get('auth:uid'), t = ss.get('auth:token');
+  if (!id || !t || !isConfigured()) return null;
+  token = t;
+  try { return await enter(id, 'resume', {}); }
+  catch { uid = 'local'; token = ''; ss.set('auth:uid', null); ss.set('auth:token', null); return null; }
 }
 
 // ---------- 記録 ----------

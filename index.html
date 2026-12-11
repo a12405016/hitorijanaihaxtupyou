@@ -28,8 +28,148 @@
     <span class="warm-orb warm-pink"></span>
   </div>
 
+  <!-- ===================== ログイン画面 ===================== -->
+  <main id="login" class="screen login-screen" aria-labelledby="login-title">
+    <div class="login-panel">
+      <div class="login-brand">
+        <img src="img/matie-logo.png" alt="Matie（メイティ）">
+        <p class="login-catch">発表者の手元にだけ、ちいさな味方を。</p>
+      </div>
+      <div class="login-body">
+        <div class="login-buddy" aria-hidden="true">
+          <div class="bubble">いっしょにがんばろう！</div>
+          <img src="img/mei-tutorial-hello.png" alt="">
+        </div>
+        <form id="login-form" class="login-form" novalidate>
+          <h1 id="login-title" class="login-title">ログイン</h1>
+          <label class="field stack">学籍番号
+            <input id="student-id" name="student-id" inputmode="latin" autocomplete="username"
+              autocapitalize="characters" spellcheck="false" maxlength="16" placeholder="例：12305099"></label>
+          <label class="field stack">パスワード
+            <span class="pw-row">
+              <input id="student-pw" name="password" type="password" autocomplete="current-password" maxlength="64" placeholder="4文字以上">
+              <button class="btn ghost pw-toggle" id="pw-toggle" type="button" aria-pressed="false">表示</button>
+            </span></label>
+          <p class="hint small-hint">はじめての学籍番号なら、ここで入れたパスワードがそのまま登録されます。</p>
+          <label class="check consent"><input type="checkbox" id="login-consent">
+            ふりかえりの結果を、学籍番号といっしょに授業用のスプレッドシートに記録することに同意します
+            <small>記録するのは「8方向の色の結果・発表の回数・その人のいつもの値」だけです。音声・映像・話した言葉は送りません。</small></label>
+          <button class="btn primary login-submit" id="login-btn" type="submit">ログイン</button>
+          <p class="login-msg" id="login-msg" role="status" aria-live="polite"></p>
+          <button class="link-btn" id="login-skip" type="button">ログインせずに使う（記録はこのブラウザだけ）</button>
+        </form>
+      </div>
+    </div>
+  </main>
+
+  <!-- ===================== チュートリアル画面 ===================== -->
+  <main id="tutorial" class="screen tutorial" aria-label="チュートリアル" hidden>
+    <button class="btn ghost tut-skip" id="tut-skip" type="button">スキップ</button>
+    <div class="tut-stage" id="tut-stage">
+
+      <!-- 1. はじめまして -->
+      <section class="tut-step tut-intro" aria-label="はじめまして">
+        <div class="tut-oval" aria-hidden="true"></div>
+        <img class="tut-logo" src="img/matie-logo.png" alt="Matie（メイティ）">
+        <div class="tut-say tut-say-left"><p>はじめまして！<br>メイちゃんは、あざらしのメイだよ。<br>気軽に「メイちゃん」って呼んでほしいな。</p></div>
+        <div class="tut-say tut-say-right"><p>好きなことは、話すことと食べること。<br>でも最近は不思議と食欲がわかないから、食べてないんだよね。<br>おしゃべりは好きだから、仲良くしてね！</p></div>
+        <img class="tut-mei" src="img/mei-tutorial-hello.png" alt="メイちゃん">
+      </section>
+
+      <!-- 2. Matieでは -->
+      <section class="tut-step tut-intro" aria-label="Matieでできること">
+        <div class="tut-oval" aria-hidden="true"></div>
+        <img class="tut-logo" src="img/matie-logo.png" alt="Matie（メイティ）">
+        <div class="tut-say tut-say-right tut-say-wide"><p>ここ <b>Matie</b> では、君の発表に少しでも勇気が出るように、私がそばで君の応援をするよ！<br>良い発表ができるように、がんばろうね！</p></div>
+        <img class="tut-mei" src="img/mei-tutorial-hello.png" alt="メイちゃん">
+      </section>
+
+      <!-- 3. 発表の準備（ログイン・スライド） -->
+      <section class="tut-step tut-explain" aria-label="発表の準備をしよう 1">
+        <div class="tut-panel">
+          <h2 class="tut-title">発表の準備をしよう！<small>1 / 2</small></h2>
+          <div class="tut-rows">
+            <div class="tut-row"><img class="tut-shot" src="img/tutorial/login.jpg" alt="ログイン画面">
+              <div class="tut-note"><h3>ログイン</h3><p>学籍番号とパスワードでログインすると、発表の色・発表の回数・いつもの値が保存されるよ。</p></div></div>
+            <div class="tut-row"><img class="tut-shot" src="img/tutorial/slides.jpg" alt="スライドを読みこむ">
+              <div class="tut-note"><h3>スライド</h3><p>発表で使うスライドをPDFで読みこむよ。並べ替え・非表示・自分だけのメモもできるよ。</p></div></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 4. 発表の準備（キャラ・AI・はじめる） -->
+      <section class="tut-step tut-explain" aria-label="発表の準備をしよう 2">
+        <div class="tut-panel">
+          <h2 class="tut-title">発表の準備をしよう！<small>2 / 2</small></h2>
+          <div class="tut-rows">
+            <div class="tut-row"><img class="tut-shot" src="img/tutorial/chara.jpg" alt="応援キャラを選ぶ">
+              <div class="tut-note"><h3>応援キャラクターを選ぶ</h3><p>応援してくれるキャラクターの名前と見た目を変えられるよ。あとからメイちゃんにもどすこともできるよ。</p></div></div>
+            <div class="tut-row"><img class="tut-shot" src="img/tutorial/ai.jpg" alt="応援の準備">
+              <div class="tut-note"><h3>応援するための準備</h3><p>AIをダウンロードすると、キャラクターが君の様子に合わせて声をかけてくれるよ。</p></div></div>
+            <div class="tut-row"><img class="tut-shot" src="img/tutorial/start.jpg" alt="発表をはじめる">
+              <div class="tut-note"><h3>発表をはじめる</h3><p>準備ができたら、発表を始めよう！</p></div></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 5. いざ発表 -->
+      <section class="tut-step tut-explain" aria-label="いざ発表">
+        <div class="tut-panel">
+          <h2 class="tut-title">いざ発表！</h2>
+          <div class="tut-rows">
+            <div class="tut-row"><img class="tut-shot" src="img/tutorial/presenter.jpg" alt="発表中の画面">
+              <div class="tut-note"><h3>発表中</h3><p>発表しているあいだ、キャラクターが応援のことばをかけてくれるよ。左上のタイマーで時間を確かめながら、自分の作ったスライドで発表しよう。</p></div></div>
+            <div class="tut-row"><img class="tut-shot tut-shot-small" src="img/tutorial/memo.jpg" alt="メモ">
+              <div class="tut-note"><h3>メモ</h3><p>スライドを読みこんだときにメモを書いておくと、「メモ・センサー」を開いたところに出てくるよ。</p></div></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 6. 発表を終えて -->
+      <section class="tut-step tut-explain" aria-label="発表を終えて">
+        <div class="tut-panel">
+          <h2 class="tut-title">発表を終えて</h2>
+          <div class="tut-rows">
+            <div class="tut-row"><img class="tut-shot" src="img/tutorial/reflect.jpg" alt="発表のいろ">
+              <div class="tut-note"><h3>発表の色</h3><p>発表のあいだの様子が、8つの方向の色のグラフとことばで出てくるよ。点数はつけないよ。</p></div></div>
+            <div class="tut-row"><img class="tut-shot" src="img/tutorial/drops.jpg" alt="しずく">
+              <div class="tut-note"><h3>しずく</h3><p>これまでの発表の色が、しずくになってたまっていくよ。</p></div></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 7. さいご -->
+      <section class="tut-step tut-last" aria-label="さいご">
+        <div class="tut-say tut-say-big"><p>くり返しふりかえって、<br>発表する自分に自信を持てるようになろうね！</p></div>
+        <img class="tut-mei tut-mei-flag" src="img/mei-tutorial-flag.png" alt="おうえんの旗を持ったメイちゃん">
+      </section>
+    </div>
+
+    <nav class="tut-nav" aria-label="チュートリアルの移動">
+      <button class="btn" id="tut-prev" type="button">← まえへ</button>
+      <ol class="tut-dots" id="tut-dots" aria-hidden="true"></ol>
+      <button class="btn primary" id="tut-next" type="button">つぎへ →</button>
+    </nav>
+  </main>
+
+  <!-- ===================== 卒業の画面 ===================== -->
+  <main id="graduation" class="screen graduation" aria-labelledby="grad-title" hidden>
+    <div class="grad-stage">
+      <h1 class="grad-title" id="grad-title" tabindex="-1">卒業</h1>
+      <div class="tut-say tut-say-big grad-say"><p id="grad-line"></p></div>
+      <img class="grad-mei" id="grad-mei" src="img/mei-tutorial-flag.png" alt="">
+      <div class="grad-after" id="grad-after" hidden>
+        <p id="grad-note"></p>
+      </div>
+    </div>
+    <nav class="tut-nav grad-nav">
+      <button class="btn" id="grad-prev" type="button">← まえへ</button>
+      <button class="btn primary" id="grad-next" type="button">つぎへ →</button>
+    </nav>
+  </main>
+
   <!-- ===================== 準備画面 ===================== -->
-  <main id="setup" class="frame">
+  <main id="setup" class="frame" hidden>
     <div class="paper">
       <header class="hero">
         <div>
@@ -39,6 +179,7 @@
         </div>
         <div class="hero-buddy">
           <div class="bubble" id="setup-bubble">いっしょにがんばろう！</div>
+          <div id="mei-setup-host" class="mei-setup-host"></div>
           <img id="setup-chara" src="img/mei-chan.png" alt="">
         </div>
         <div class="away-note" id="away-note" hidden>
@@ -47,25 +188,31 @@
         </div>
       </header>
 
-      <section class="card login-card" id="login-card" hidden>
-        <h2>学籍番号でログイン</h2>
-        <form id="login-form" class="login-form" novalidate>
-          <label class="field">学籍番号 <input id="student-id" name="student-id" inputmode="latin" autocomplete="username"
-              autocapitalize="characters" spellcheck="false" maxlength="16" placeholder="例：12305099"></label>
-          <label class="check consent"><input type="checkbox" id="login-consent">
-            ふりかえりの結果を、学籍番号といっしょに授業用のスプレッドシートに記録することに同意します
-            <small>記録するのは「8方向の色の結果・えらんだ気持ち・発表の回数・その人のいつもの値」だけです。音声・映像・話した言葉は送りません。</small></label>
-          <div class="btn-row">
-            <button class="btn primary" id="login-btn" type="submit">ログイン</button>
-            <button class="btn ghost" id="login-skip" type="button">ログインせずに使う</button>
-          </div>
-          <p class="login-msg" id="login-msg" role="status" aria-live="polite"></p>
-        </form>
-        <div class="login-done" id="login-done" hidden>
-          <p><b id="login-who"></b> でログイン中 <span class="muted" id="login-count"></span></p>
+      <div class="account-bar" id="account-bar">
+        <p><b id="login-who"></b> <span class="muted" id="login-count"></span></p>
+        <div class="btn-row">
+          <button class="btn ghost" id="tutorial-open" type="button">チュートリアルを見る</button>
           <button class="btn ghost" id="logout-btn" type="button">ログアウト</button>
         </div>
-      </section>
+        <div class="survey-row" id="survey-row" hidden>
+          <p id="survey-text">発表の不安と声かけについてのアンケートにご協力ください<span class="muted">（約5分・匿名）</span></p>
+          <button class="btn" id="survey-open" type="button">アンケートに答える</button>
+        </div>
+      </div>
+
+      <!-- 不安についてのアンケート（Googleフォームをそのまま表示。学籍番号は送らない） -->
+      <dialog class="survey-dialog" id="survey-dialog" aria-labelledby="survey-title">
+        <div class="survey-head">
+          <h2 id="survey-title">発表の不安と声かけについてのアンケート</h2>
+          <button class="btn ghost" id="survey-close" type="button">閉じる</button>
+        </div>
+        <p class="hint survey-note">回答は匿名です。学籍番号やパスワードはフォームに送られません。答えたくない質問は飛ばしてかまいません。</p>
+        <iframe class="survey-frame" id="survey-frame" title="発表の不安と声かけについてのアンケート（Googleフォーム）"></iframe>
+        <div class="survey-foot">
+          <a id="survey-tab" target="_blank" rel="noopener">うまく表示されないときは、新しいタブで開く</a>
+          <button class="btn primary" id="survey-done" type="button">回答しました</button>
+        </div>
+      </dialog>
 
       <section class="card">
         <h2><span class="num">1</span>スライドを読みこむ</h2>
@@ -82,6 +229,8 @@
         <div class="chara-row">
           <img id="chara-preview" src="img/mei-chan.png" alt="選んだキャラクター">
           <div class="chara-form">
+            <label class="field">キャラクター <select id="character-kind"><option value="live2d">Live2D：メイちゃん</option><option value="image">画像（メイちゃん／好きな画像）</option></select></label>
+            <p id="mei-status" class="hint" role="status" aria-live="polite"></p>
             <label class="field">なまえ <input id="chara-name" value="メイちゃん" maxlength="12"></label>
             <div class="btn-row">
               <label class="btn">好きな画像にする<input type="file" id="chara-input" accept="image/*" hidden></label>
@@ -112,10 +261,6 @@
       </section>
 
       <section class="card start-card">
-        <div class="feel-box">
-          <p class="feel-q" id="before-feel-label">いまの気持ちは？<small>近いものを2つまで・えらばなくてもOK</small></p>
-          <div class="feel-pick" id="before-feel" aria-labelledby="before-feel-label"></div>
-        </div>
         <p class="hint">はじめる前に、Macの「システム設定 → ディスプレイ」でプロジェクターを<b>拡張表示</b>（ミラーリングしない）にしておきます。</p>
         <button class="btn start" id="start" type="button" disabled>発表をはじめる</button>
         <p class="muted small">スライドを読みこむと押せるようになります。</p>
@@ -154,7 +299,11 @@
     <div class="stage" id="stage"><canvas id="cur" aria-label="現在のスライド"></canvas></div>
     <div class="buddy" id="buddy">
       <div id="bubble" class="bubble hide" role="status" aria-live="polite"></div>
-      <img id="chara" alt="応援キャラクター">
+      <div class="mei-presenter-slot">
+        <div id="mei-presenter-host" class="mei-presenter-host"></div>
+        <img id="chara" alt="応援キャラクター">
+        <p id="mei-presenter-status" role="status" hidden></p>
+      </div>
     </div>
     <video id="cam" playsinline muted hidden></video>
   </main>
@@ -166,7 +315,7 @@
         <div>
           <p class="eyebrow">ふりかえり</p>
           <h1 class="reflect-title" id="reflect-heading" tabindex="-1">発表のいろ</h1>
-          <p class="lead">点数はつけません。外から見えていた様子を、8つの方向の色で見てみよう。</p>
+          <p class="lead">点数はつけません。発表中の様子を、8つの方向の色で見てみよう。</p>
         </div>
         <div class="hero-buddy">
           <div class="bubble" id="reflect-bubble">おつかれさま！</div>
@@ -174,23 +323,13 @@
         </div>
       </header>
 
-      <section class="card">
-        <h2><span class="num">1</span>おわってみて、どんな気持ち？</h2>
-        <p class="hint">近いものを2つまで。えらばなくても大丈夫です。えらぶと、次からの色がその人に合っていきます。</p>
-        <div class="feel-pick" id="after-feel" aria-label="おわってみての気持ち"></div>
-        <div class="btn-row reflect-actions">
-          <button class="btn primary" id="reflect-show" type="button">いろを見る</button>
-        </div>
-      </section>
-
-      <section class="card" id="field-card" hidden>
-        <h2><span class="num">2</span>発表のいろ</h2>
+      <section class="card" id="field-card">
+        <h2><span class="num">1</span>発表のいろ</h2>
         <div class="emo-layout">
           <figure class="emo-figure">
             <canvas id="emo-field" class="emo-field" role="img" aria-label="発表のいろ"></canvas>
             <figcaption class="emo-legend">
               <span><i class="lg-fill" aria-hidden="true"></i>色の広がり＝外から見えていた様子</span>
-              <span><i class="lg-line" aria-hidden="true"></i>点線＝自分で感じた気持ち</span>
               <span><i class="lg-needle" aria-hidden="true"></i>針＝いちばんよっていた向き</span>
             </figcaption>
           </figure>
@@ -204,7 +343,7 @@
       </section>
 
       <section class="card" id="drops-card" hidden>
-        <h2><span class="num">3</span><span id="drops-title">メイちゃんのしずく</span></h2>
+        <h2><span class="num">2</span><span id="drops-title">メイちゃんのしずく</span></h2>
         <p class="hint" id="drops-text"></p>
         <ul id="drops-palette" class="drops-palette"></ul>
         <ol id="drops" class="drops" aria-label="これまでの発表のしずく"></ol>

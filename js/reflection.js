@@ -8,6 +8,7 @@ import {
   drawField, describe, describeGap, altText, axisColor, centroid
 } from './emotion-color.js';
 import { profile, saveSession, forgetSession, setStatus, markAsked } from './profile.js';
+import { TEST_ALWAYS_ASK_GRADUATION } from './config.js';
 
 const $ = (id) => document.getElementById(id);
 const HISTORY_MAX = 60;
@@ -82,14 +83,11 @@ export function shouldAsk(history, askedAt) {
 // ---------- ふりかえり画面 ----------
 let ctx = null;          // 今回のふりかえりの材料
 let snapshot = null;     // 保存前の状態（「残さない」で戻すため）
-let afterPick = null;
 let hooks = {};
 
 export function initReflection(h) {
   hooks = h;
-  afterPick = feelPicker($('after-feel'));
-  $('reflect-show').onclick = render;
-  $('reflect-done').onclick = () => { $('reflection').hidden = true; hooks.onDone?.(); };
+  $('reflect-done').onclick = () => hooks.onDone?.(); // 画面の切り替え（ディゾルブ）は app.js が行う
   $('reflect-forget').onclick = forget;
   $('ask-yes').onclick = graduate;
   $('ask-no').onclick = stay;
@@ -107,24 +105,20 @@ export function showReflection({ recorder, deckLength, charName, before }) {
     weights: profile.get('weights', DEFAULT_WEIGHTS),
     history: profile.get('history', [])
   };
-  afterPick.reset();
   for (const id of ['field-card', 'drops-card', 'ask-card', 'reflect-forget']) $(id).hidden = true;
   $('ask-answer').textContent = '';
   $('reflect-chara').classList.remove('farewell');
-  $('reflect-show').textContent = 'いろを見る';
   $('reflect-bubble').textContent = away ? 'ひとりで発表できたね。' : `おつかれさま！ ${charName}もずっと見てたよ。`;
   $('drops-title').textContent = away ? 'あなたのしずく' : `${charName}のしずく`;
   $('reflection').hidden = false;
   window.scrollTo({ top: 0 });
   $('reflect-heading').focus({ preventScroll: true });
+  render(); // 気持ちはえらばない。すぐに色を見せる
 }
 
 function render() {
-  const after = afterPick.get();
-  // 感じた気持ち：発表後に選んだもの＝はっきり、発表前だけのもの＝やや弱く
+  // 発表の前後に気持ちをえらぶのは負担になるのでやめた。色は測った様子だけで描く
   const felt = {};
-  for (const k of Object.keys(ctx.before)) felt[k] = 0.6;
-  for (const k of Object.keys(after)) felt[k] = 1;
 
   const { baseline, history } = snapshot;
   let { weights } = snapshot;
@@ -139,7 +133,7 @@ function render() {
   big.setAttribute('aria-label', `発表のいろ：${altText(observed)}`);
 
   const words = describe(observed, previous);
-  if (!ctx.windows.length) words.unshift('センサーがオフだったので、えらんだ気持ちだけで描いたよ。');
+  if (!ctx.windows.length) words.unshift('センサーがオフだったので、今回は色が見えなかったよ。');
   fillList($('emo-words'), words);
   fillList($('emo-gap'), Object.keys(felt).length ? describeGap(felt, observed, cueKeys) : []);
 
@@ -173,7 +167,6 @@ function render() {
   const entry = { date: new Date().toISOString(), sessionId: ctx.sessionId, field: round(observed), felt };
   const nextHistory = [...history, entry].slice(-HISTORY_MAX);
   const nextBaseline = ctx.windows.length ? updateBaseline(baseline, features) : baseline;
-  if (Object.keys(after).length && Object.keys(z).length) weights = calibrateWeights(weights, z, after);
   profile.set('history', nextHistory);
   profile.set('baseline', nextBaseline);
   profile.set('weights', weights);
@@ -185,20 +178,20 @@ function render() {
   });
 
   renderDrops(nextHistory);
-  $('reflect-show').textContent = 'えらびなおして描きなおす';
   $('reflect-forget').hidden = false;
   $('reflect-forget').disabled = false;
   $('reflect-forget').textContent = '今回の記録を残さない';
 
   // 卒業の質問
-  const ask = profile.status() === 'with' && shouldAsk(nextHistory, profile.get('askedAt', -99));
+  // テスト中（config.js の TEST_ALWAYS_ASK_GRADUATION）は毎回聞く
+  const ask = profile.status() === 'with' &&
+    (TEST_ALWAYS_ASK_GRADUATION || shouldAsk(nextHistory, profile.get('askedAt', -99)));
   $('ask-card').hidden = !ask;
   if (ask) {
     $('ask-q').textContent = `もう、${ctx.charName}がいなくても大丈夫？`;
     $('ask-answer').textContent = '';
     $('ask-yes').disabled = $('ask-no').disabled = false;
   }
-  $('field-card').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
 }
 
 // しずくアルバム：発表の回数と、出会った色の方向の数で育つ（うまさでは育たない）
@@ -255,14 +248,11 @@ function forget() {
   $('reflect-forget').disabled = true;
 }
 
-// 「はい」→ メイちゃんはお別れ。いつでも呼べば帰ってくる
+// 「はい」→ 卒業の画面へ。メイちゃんはお別れして見守りにもどる。いつでも呼べば帰ってくる
 function graduate() {
   $('ask-yes').disabled = $('ask-no').disabled = true;
-  $('reflect-bubble').textContent = 'そっか。ここまでいっしょにこられて、うれしかった。また不安になったら、いつでも呼んでね。';
   $('ask-answer').textContent = `${ctx.charName}は見守りにもどりました。準備画面の「ちょっと不安になった」を押すか、発表中に「不安」と言うと帰ってきます。`;
-  $('reflect-chara').classList.add('farewell');
-  setStatus('graduated', 'もう大丈夫');
-  hooks.onGraduate?.();
+  hooks.onGraduate?.({ charName: ctx.charName, done: () => setStatus('graduated', 'もう大丈夫') });
 }
 
 // 「まだいてほしい」→ しばらくは聞かない
