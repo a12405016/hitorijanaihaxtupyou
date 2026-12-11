@@ -73,12 +73,37 @@ const LINES = {
   ]
 };
 
-// 今のサインに合う候補を集める（直前と同じ言葉は外す）
-function candidates(signs, last) {
+// ---------- アンケートの結果を入れる場所 ----------
+// 「発表の不安と声かけについてのアンケート」で、その言葉がどう受け取られたかを -1〜+1 で入れる。
+// 例：安心する=+1、少し落ち着く=+0.5、特に変わらない=0、気が散る=-0.5、焦る・プレッシャー=-1 の平均。
+// -0.3 より低い言葉は候補から外し、高い言葉ほど先に並べる。空のあいだは全部 0 として扱う。
+export const SURVEY_RATINGS = {
+  // 'ゆっくりで大丈夫だよ': 0.8,
+};
+
+// ---------- 効いた言葉の記録 ----------
+// stats: { 言葉: { shown: 出した回数, helped: そのあとサインが落ちついた回数 } }（その人ごと・このブラウザに保存）
+// 落ちついたのは言葉のおかげとは限らないので、回数が少ないうちは強く信じない（(helped+1)/(shown+2)）
+export function helpRate(line, stats = {}) {
+  const s = stats[line] || { shown: 0, helped: 0 };
+  return (s.helped + 1) / (s.shown + 2);
+}
+const WORKED = (line, stats) => (stats[line]?.shown || 0) >= 2 && helpRate(line, stats) >= 0.6;
+
+function rank(lines, stats) {
+  return lines
+    .filter((t) => (SURVEY_RATINGS[t] ?? 0) > -0.3)
+    .map((t) => ({ t, v: helpRate(t, stats) + 0.3 * (SURVEY_RATINGS[t] ?? 0) + Math.random() * 0.25 }))
+    .sort((a, b) => b.v - a.v)
+    .map((x) => x.t);
+}
+
+// 今のサインに合う候補を集める（直前と同じ言葉は外す）。効いた言葉・アンケートで好まれた言葉が先
+function candidates(signs, last, stats = {}) {
   const keys = signs.length ? signs.map((s) => s.key) : ['default'];
   const pool = [];
-  for (const k of keys) for (const t of shuffle(LINES[k] || [])) if (!pool.includes(t)) pool.push(t);
-  for (const t of shuffle(LINES.default)) if (!pool.includes(t)) pool.push(t);
+  for (const k of keys) for (const t of rank(LINES[k] || [], stats)) if (!pool.includes(t)) pool.push(t);
+  for (const t of rank(LINES.default, stats)) if (!pool.includes(t)) pool.push(t);
   return pool.filter((t) => t !== last);
 }
 
@@ -91,12 +116,36 @@ function shuffle(arr) {
   return a;
 }
 
-// AIなしで選ぶとき：いちばん強いサインの言葉から、ランダムに
-export function fallbackLine(signs, last = '', recent = []) {
+// AIなしで選ぶとき：いちばん強いサインの言葉から。効いた言葉ほど選ばれやすい
+export function fallbackLine(signs, last = '', recent = [], stats = {}) {
   const key = signs[0]?.key || 'default';
-  let pool = (LINES[key] || LINES.default).filter((t) => t !== last && !recent.includes(t));
+  let pool = rank(LINES[key] || LINES.default, stats).filter((t) => t !== last && !recent.includes(t));
   if (!pool.length) pool = LINES[key] || LINES.default;
-  return pool[Math.floor(Math.random() * pool.length)];
+  return pool[Math.floor(Math.random() * Math.min(3, pool.length))];
+}
+
+// ---------- AIに渡す「いまのようす」 ----------
+const strength = (score) => (score >= 0.45 ? '強い' : score >= 0.25 ? 'やや強い' : '弱い');
+const part = (slide, total) => (total <= 1 ? '' : slide / total <= 0.25 ? 'はじめのほう' : slide / total >= 0.8 ? 'おわりのほう' : 'なかほど');
+const mmss = (sec) => `${Math.floor(sec / 60)}分${String(Math.round(sec % 60)).padStart(2, '0')}秒`;
+export const CHECK_SEC = 5; // app.js がサインを見る間隔（秒）
+
+export function describeSituation({ signs, score = 0, streaks = {}, slide, total, elapsedSec = 0, lastLine = '', lastAgoSec = null, lastHelped = null }) {
+  const lines = [];
+  if (signs.length) {
+    const each = signs.map((s) => {
+      const sec = (streaks[s.key] || 1) * CHECK_SEC;
+      return `${s.label}（${sec <= CHECK_SEC ? 'いま出たばかり' : `${sec}秒つづいている`}）`;
+    });
+    lines.push(`ようす：${each.join('、')}`);
+  } else lines.push('ようす：少し緊張している');
+  lines.push(`強さ：${strength(score)}`);
+  lines.push(`スライド：${slide} / ${total}（${part(slide, total) || '1枚だけ'}）・発表をはじめて ${mmss(elapsedSec)}`);
+  if (lastLine && lastAgoSec != null) {
+    const after = lastHelped === true ? 'そのあと落ちついた' : lastHelped === false ? 'そのあとも同じサインがつづいた' : '';
+    lines.push(`前の声かけ：「${lastLine}」（${Math.round(lastAgoSec)}秒前${after ? `・${after}` : ''}）`);
+  } else lines.push('前の声かけ：まだない');
+  return lines.join('\n');
 }
 
 // ---------- ブラウザ内AI（選ぶ係） ----------
@@ -137,34 +186,45 @@ export class BuddyBrain {
     return line;
   }
 
-  async cheer({ signs, slide, total, last }) {
-    let pool = candidates(signs, last).filter((t) => !this.recent.includes(t));
-    if (pool.length < 3) pool = candidates(signs, last);
-    // 候補が多すぎると小さいAIが迷うので、8個までに絞る（サインに合う言葉が先頭・毎回シャッフル）
+  // 発表中の一言。AIは「いまのようす」を見て、候補から選ぶか、0（今は声をかけない）を選ぶ。
+  // 戻り値：言葉（文字列）か null（見守る）。AIがないときは、いつも言葉を返す
+  async cheer({ signs, score = 0, streaks = {}, slide, total, elapsedSec = 0, last = '', lastAgoSec = null, lastHelped = null, stats = {}, quietCount = 0, name = 'メイちゃん' }) {
+    let pool = candidates(signs, last, stats).filter((t) => !this.recent.includes(t));
+    if (pool.length < 3) pool = candidates(signs, last, stats);
+    // 候補が多すぎると小さいAIが迷うので、8個までに絞る（サインに合う言葉・効いた言葉が先頭）
     const shown = pool.slice(0, 8);
-    const fallback = () => this.remember(fallbackLine(signs, last, this.recent));
+    const fallback = () => this.remember(fallbackLine(signs, last, this.recent, stats));
+    this.lastDecision = null;
 
     if (!this.engine || this.busy) return fallback();
     this.busy = true;
     try {
-      const situation = signs.length ? signs.map((s) => s.label).join('、') : '少し緊張している';
-      const list = shown.map((t, i) => `${i + 1}. ${t}`).join('\n');
+      // 見守りが3回つづいてもサインが残っているなら、もう「声をかけない」は選ばせない
+      const allowQuiet = quietCount < 3 && score < 0.6;
+      const list = [
+        ...(allowQuiet ? ['0. 今は声をかけない（もう少し見守る）'] : []),
+        ...shown.map((t, i) => `${i + 1}. ${t}${WORKED(t, stats) ? '（前に効いた）' : ''}`)
+      ].join('\n');
       const messages = [
         {
           role: 'system',
-          content: '発表者を応援する一言を、候補の中から一つだけ選びます。答えは番号の数字だけを書きます。'
+          content: `あなたは発表者の手元の画面で応援するキャラクター「${name}」です。発表者のようすを見て、候補から一言を選ぶか、今は声をかけないかを決めます。` +
+            '声をかけすぎると気が散ります。サインが出たばかりで弱いとき、前の声かけからまだ間もないときは 0 を選びます。' +
+            'サインが長くつづいているとき、強いときは声をかけます。前の声かけのあとも同じサインがつづいたなら、ちがう種類の言葉を選びます。' +
+            '答えは番号の数字だけを書きます。'
         },
         {
           role: 'user',
-          content: `発表者のようす：${situation}（スライド ${slide}/${total}）\n\n候補：\n${list}\n\nいちばん合う候補の番号を数字だけで答えてください。`
+          content: `${describeSituation({ signs, score, streaks, slide, total, elapsedSec, lastLine: last, lastAgoSec, lastHelped })}\n\n候補：\n${list}\n\nいちばん合う番号を数字だけで答えてください。`
         }
       ];
       const reply = await withTimeout(
-        this.engine.chat.completions.create({ messages, temperature: 0.7, max_tokens: 4 }),
+        this.engine.chat.completions.create({ messages, temperature: 0.5, max_tokens: 4 }),
         5000
       );
       const n = parseInt((reply?.choices?.[0]?.message?.content || '').match(/\d+/)?.[0], 10);
-      if (n >= 1 && n <= shown.length) return this.remember(shown[n - 1]);
+      if (n === 0 && allowQuiet) { this.lastDecision = 'quiet'; return null; }
+      if (n >= 1 && n <= shown.length) { this.lastDecision = 'ai'; return this.remember(shown[n - 1]); }
       return fallback();
     } catch (e) {
       console.warn('AIの選択に失敗したので、用意したことばから選びます', e);
@@ -173,6 +233,52 @@ export class BuddyBrain {
       this.busy = false;
     }
   }
+
+  // ふりかえりの「ひとこと」。facts はそのまま渡せる短い事実の行（点数は入れない）。
+  // AIの文がルールに合わないとき・AIがないときは null（呼ぶ側が用意した文を使う）
+  async reflect({ facts, name = 'メイちゃん' }) {
+    if (!this.engine) return null;
+    for (let wait = 0; this.busy && wait < 40; wait++) await new Promise((r) => setTimeout(r, 250));
+    if (this.busy) return null;
+    this.busy = true;
+    try {
+      const messages = [
+        {
+          role: 'system',
+          content: `あなたは発表を見守っていたキャラクター「${name}」です。発表が終わった人に、やさしい話しことばで2文だけ感想を伝えます。` +
+            '1文目は「よかったところ」を、2文目は「次に試せること」を、命令ではなく提案で伝えます。この2つ以外の内容や、事実にないことは足しません。' +
+            '点数・順位・数字の評価、「失敗」「ダメ」「下手」などの否定的な言葉、事実にないことは書きません。全体で80文字以内、です・ます調ではなく、友だちに話すように書きます。'
+        },
+        { role: 'user', content: `今回の発表の事実：\n${facts}\n\n感想（2文・80文字以内）：` }
+      ];
+      const reply = await withTimeout(
+        this.engine.chat.completions.create({ messages, temperature: 0.6, max_tokens: 120 }),
+        20000
+      );
+      const text = cleanComment(reply?.choices?.[0]?.message?.content || '');
+      // 事実に出てこない数字（スライド番号など）を言っていたら使わない
+      if (text && (text.match(/\d+/g) || []).some((d) => !facts.includes(d))) return null;
+      return text;
+    } catch (e) {
+      console.warn('ふりかえりのひとことを作れませんでした', e);
+      return null;
+    } finally {
+      this.busy = false;
+    }
+  }
+}
+
+// AIの文を確かめる：長さ・ことばづかい・数字の評価がないか。合わなければ null
+const NG = /点数|何点|\d+点|順位|ランク|失敗|ダメ|だめ|下手|へた|最悪|悪かった|残念|ミス|劣|ひどい|できていない|できなかった|%|％/;
+export function cleanComment(text) {
+  let t = String(text || '').replace(/^[\s「『"']+|[\s」』"']+$/g, '').replace(/\s+/g, '');
+  t = t.replace(/^感想[:：]/, '');
+  const sentences = t.match(/[^。！？!?]+[。！？!?]?/g) || [];
+  t = sentences.slice(0, 2).join('');
+  if (t.length < 12 || t.length > 100) return null;
+  if (!/[\u3040-\u30ff]/.test(t)) return null; // 日本語でない
+  if (NG.test(t)) return null;
+  return t;
 }
 
 function withTimeout(promise, ms) {

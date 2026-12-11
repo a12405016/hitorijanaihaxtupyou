@@ -9,6 +9,7 @@ import {
 } from './emotion-color.js';
 import { profile, saveSession, forgetSession, setStatus, markAsked } from './profile.js';
 import { TEST_ALWAYS_ASK_GRADUATION } from './config.js';
+import { detectSigns } from './buddy-ai.js';
 
 const $ = (id) => document.getElementById(id);
 const HISTORY_MAX = 60;
@@ -93,10 +94,10 @@ export function initReflection(h) {
   $('ask-no').onclick = stay;
 }
 
-export function showReflection({ recorder, deckLength, charName, before }) {
+export function showReflection({ recorder, deckLength, charName, cheers = [], durationSec = 0 }) {
   const away = profile.status() === 'graduated';
   ctx = {
-    windows: recorder?.windows || [], deckLength, charName, before: before || {},
+    windows: recorder?.windows || [], deckLength, charName, cheers, durationSec,
     sessionId: crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(16).slice(2)}`,
     saved: false
   };
@@ -161,6 +162,7 @@ function render() {
     cv.setAttribute('aria-label', `スライド${i + 1}：${dir.spread > 0.35 ? `「${dir.nearest.ja}」寄り` : 'おだやか'}`);
   }
   $('field-card').hidden = false;
+  showComment(observed, previous);
 
   // 保存（何度押しても、保存前の状態から計算しなおし、同じ回として上書きする）
   const round = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, Math.round(v * 100) / 100]));
@@ -192,6 +194,96 @@ function render() {
     $('ask-answer').textContent = '';
     $('ask-yes').disabled = $('ask-no').disabled = false;
   }
+}
+
+// ---------- キャラからの「ひとこと」 ----------
+// 事実（どのスライドで落ちついていたか・多かったサイン・声かけのあと）を短くまとめ、
+// AIがあればそれをもとに2文の感想を書いてもらう。AIがない・AIの文がルールに合わないときは、用意した文を出す
+const TIPS = {
+  silence: '次は、つまったらメモを見て、ひと呼吸おいてみない？',
+  fast: '次は、大事なところだけ少しゆっくり話してみない？',
+  filler: '次は「えーと」のかわりに、ひと呼吸おいてみない？',
+  shaky: '次は、話しはじめる前に一回ゆっくり息をはいてみない？',
+  down: '次は、一文ごとに一人の顔を見てみない？',
+  gaze: '次は、うなずいてくれる人を一人見つけてみない？',
+  blink: '次は、はじめる前に肩の力をぬいてみない？',
+  none: '次も、この調子でいっしょにがんばろう。'
+};
+// AIに渡す「次に試せること」（AIはこの中身だけを、ことばを変えて伝える）
+const TIP_FACTS = {
+  silence: 'つまったらメモを見て、ひと呼吸おく',
+  fast: '大事なところだけ少しゆっくり話す',
+  filler: '「えーと」のかわりに、ひと呼吸おく',
+  shaky: '話しはじめる前に、一回ゆっくり息をはく',
+  down: '一文ごとに、聞いている人の顔を一人見る',
+  gaze: 'うなずいてくれる人を一人見つける',
+  blink: 'はじめる前に肩の力をぬく',
+  none: '次もこの調子で発表する'
+};
+const mmss = (sec) => `${Math.floor(sec / 60)}分${String(Math.round(sec % 60)).padStart(2, '0')}秒`;
+const listSlides = (a) => a.slice(0, 3).map((i) => i + 1).join('・');
+
+function sessionFacts(observed, previous) {
+  const facts = [`スライド${ctx.deckLength}枚・発表時間${mmss(ctx.durationSec)}`];
+  const w = ctx.windows;
+  if (!w.length) {
+    facts.push('センサーはオフだったので、話し方や目線は見ていない');
+    facts.push('よかったところ（これをほめる）：最後まで発表できた', `次に試せること（これを提案する）：${TIP_FACTS.none}`);
+    return { facts, praise: '最後まで発表できたね。', tip: TIPS.none };
+  }
+  const per = Array.from({ length: ctx.deckLength }, () => ({ n: 0, hits: 0 }));
+  const count = {}, label = {};
+  for (const x of w) {
+    const { signs } = detectSigns(x.metrics);
+    const p = per[x.slide];
+    if (p) { p.n++; p.hits += signs.length; }
+    for (const sg of signs) { count[sg.key] = (count[sg.key] || 0) + 1; label[sg.key] = sg.label; }
+  }
+  const seen = per.map((p, i) => ({ ...p, i })).filter((p) => p.n);
+  const calm = seen.filter((p) => p.hits === 0).map((p) => p.i);
+  const tense = seen.filter((p) => p.hits > 0).sort((a, b) => b.hits / b.n - a.hits / a.n)[0];
+  const top = Object.entries(count).sort((a, b) => b[1] - a[1]).map(([k]) => k);
+  const half = Math.ceil(seen.length / 2);
+  const rate = (arr) => arr.reduce((a, p) => a + p.hits, 0) / Math.max(1, arr.reduce((a, p) => a + p.n, 0));
+  const early = rate(seen.slice(0, half)), late = rate(seen.slice(half));
+
+  if (calm.length) facts.push(`落ちついていたスライド：${listSlides(calm)}`);
+  if (tense) facts.push(`緊張のサインがいちばん多かったスライド：${tense.i + 1}`);
+  if (top.length) facts.push(`多かったサイン：${top.slice(0, 2).map((k) => label[k]).join('、')}`);
+  else facts.push('緊張のサインはほとんど出なかった');
+  if (seen.length >= 2 && Math.abs(early - late) > 0.15) facts.push(late < early ? '後半のほうが落ちついていた' : '前半のほうが落ちついていた');
+  const helped = ctx.cheers.filter((c) => c.helped).length;
+  if (ctx.cheers.length) facts.push(`声かけ${ctx.cheers.length}回・そのうち${helped}回はそのあとサインが消えた`);
+  if (previous && (previous.fear || 0) - (observed.fear || 0) > 0.1) facts.push('前回より、恐れの色がうすかった');
+
+  // ほめること・提案することはルールで決める（AIが事実とちがうことを言わないように）
+  const good = calm.length ? [`スライド${listSlides(calm)}のところは、落ちついて話せてたね。`, `スライド${listSlides(calm)}は落ちついて話せていた`]
+    : late < early - 0.15 ? ['後半になるにつれて、落ちついてきてたね。', '後半になるにつれて落ちついてきた']
+    : helped ? ['声をかけたあと、ちゃんと立て直せてたね。', '声かけのあと、立て直せた']
+    : ['最後まで、自分のことばで発表できたね。', '最後まで自分のことばで発表できた'];
+  const tipKey = TIPS[top[0]] ? top[0] : 'none';
+  facts.push(`よかったところ（これをほめる）：${good[1]}`, `次に試せること（これを提案する）：${TIP_FACTS[tipKey]}`);
+  return { facts, praise: good[0], tip: TIPS[tipKey] };
+}
+
+let commentSerial = 0;
+async function showComment(observed, previous) {
+  const box = $('mei-comment');
+  const away = profile.status() === 'graduated';
+  box.hidden = away; // 見守り中は、キャラからのひとことは出さない
+  if (away) return;
+  const serial = ++commentSerial;
+  const { facts, praise, tip } = sessionFacts(observed, previous);
+  $('mei-comment-who').textContent = `${ctx.charName}のひとこと`;
+  $('mei-comment-text').textContent = `${praise}${tip}`;
+  $('mei-comment-by').textContent = '';
+  if (!hooks.comment) return;
+  $('mei-comment-by').textContent = '（AIが考えています…）';
+  let text = null;
+  try { text = await hooks.comment(facts.join('\n')); } catch (e) { console.warn(e); }
+  if (serial !== commentSerial) return; // 別のふりかえりに変わった
+  if (text) $('mei-comment-text').textContent = text;
+  $('mei-comment-by').textContent = text ? '（ブラウザの中のAIが書きました）' : '';
 }
 
 // しずくアルバム：発表の回数と、出会った色の方向の数で育つ（うまさでは育たない）

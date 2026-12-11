@@ -652,3 +652,41 @@ html.mei-dragging, html.mei-dragging * { user-select: none !important; -webkit-u
 .survey-frame { flex: 1; width: 100%; border: 1px solid #e3e8ee; border-radius: 14px; background: #fafafa; }
 .survey-foot { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
 .survey-foot a { font-size: 13.5px; font-weight: 700; color: var(--sky-deep); }
+
+/* ---------- ふりかえり：キャラからのひとこと ---------- */
+.mei-comment {
+  margin: 6px 0 14px; padding: 14px 20px; background: #fffbea; border: var(--line) solid var(--ink);
+  border-radius: 22px; box-shadow: 5px 5px 0 var(--yellow);
+}
+.mei-comment-who { margin: 0 0 4px; font-weight: 900; font-size: 14px; }
+.mei-comment-who small { font-weight: 500; color: var(--muted); font-size: 12px; }
+.mei-comment-text { margin: 0; font-weight: 700; font-size: 17px; line-height: 1.75; }
+
+/* ---------- Live2Dのメイちゃん：ログイン・チュートリアル・ふりかえり・卒業（2026-12-11） ---------- */
+/* 読みこめたら body.mei-live がつき、線画の絵（.mei-img）と入れかわる */
+.mei-host { position: relative; overflow: visible; touch-action: none; }
+.mei-host canvas {
+  position: absolute; left: 50%; top: 50%; width: 300%; height: 300%; display: block;
+  transform: translate(-50%, -50%); pointer-events: none;
+}
+body:not(.mei-live) .mei-host { display: none !important; }
+body.mei-live .mei-img { display: none !important; }
+.mei-login-host { width: min(240px, 100%); height: 260px; }
+.mei-reflect-host { width: 160px; height: 180px; }
+.mei-tut-host {
+  position: absolute; z-index: 1; left: 0; right: 0; margin: 0 auto; bottom: 2%;
+  width: min(330px, 27vw); height: min(340px, 44vh); transition: opacity .6s ease;
+}
+.mei-tut-host[data-pos="none"] { opacity: 0; pointer-events: none; }
+.mei-tut-host[data-pos="flag"] {
+  left: auto; right: max(6%, calc(50% - 540px)); margin: 0;
+  width: min(400px, 32vw); height: min(430px, 54vh);
+}
+.mei-grad-host {
+  position: absolute; z-index: 1; right: max(8%, calc(50% - 500px)); bottom: 3%;
+  width: min(380px, 32vw); height: min(430px, 56vh);
+}
+.mei-grad-host.farewell { animation: farewell 3.2s ease-in forwards; }
+@media (prefers-reduced-motion: reduce) { .mei-grad-host.farewell { animation: none; opacity: .2; } }
+/* Live2Dのときは「もう大丈夫？」の小さい絵は出さない（上のメイちゃんが答えを待つ） */
+body.mei-live .ask-row { gap: 0; }

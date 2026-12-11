@@ -38,7 +38,8 @@
       <div class="login-body">
         <div class="login-buddy" aria-hidden="true">
           <div class="bubble">いっしょにがんばろう！</div>
-          <img src="img/mei-tutorial-hello.png" alt="">
+          <div id="mei-login-host" class="mei-host mei-login-host"></div>
+          <img class="mei-img" src="img/mei-tutorial-hello.png" alt="">
         </div>
         <form id="login-form" class="login-form" novalidate>
           <h1 id="login-title" class="login-title">ログイン</h1>
@@ -68,20 +69,20 @@
     <div class="tut-stage" id="tut-stage">
 
       <!-- 1. はじめまして -->
-      <section class="tut-step tut-intro" aria-label="はじめまして">
+      <section class="tut-step tut-intro" data-mei="center" aria-label="はじめまして">
         <div class="tut-oval" aria-hidden="true"></div>
         <img class="tut-logo" src="img/matie-logo.png" alt="Matie（メイティ）">
         <div class="tut-say tut-say-left"><p>はじめまして！<br>メイちゃんは、あざらしのメイだよ。<br>気軽に「メイちゃん」って呼んでほしいな。</p></div>
         <div class="tut-say tut-say-right"><p>好きなことは、話すことと食べること。<br>でも最近は不思議と食欲がわかないから、食べてないんだよね。<br>おしゃべりは好きだから、仲良くしてね！</p></div>
-        <img class="tut-mei" src="img/mei-tutorial-hello.png" alt="メイちゃん">
+        <img class="tut-mei mei-img" src="img/mei-tutorial-hello.png" alt="メイちゃん">
       </section>
 
       <!-- 2. Matieでは -->
-      <section class="tut-step tut-intro" aria-label="Matieでできること">
+      <section class="tut-step tut-intro" data-mei="center" aria-label="Matieでできること">
         <div class="tut-oval" aria-hidden="true"></div>
         <img class="tut-logo" src="img/matie-logo.png" alt="Matie（メイティ）">
         <div class="tut-say tut-say-right tut-say-wide"><p>ここ <b>Matie</b> では、君の発表に少しでも勇気が出るように、私がそばで君の応援をするよ！<br>良い発表ができるように、がんばろうね！</p></div>
-        <img class="tut-mei" src="img/mei-tutorial-hello.png" alt="メイちゃん">
+        <img class="tut-mei mei-img" src="img/mei-tutorial-hello.png" alt="メイちゃん">
       </section>
 
       <!-- 3. 発表の準備（ログイン・スライド） -->
@@ -131,7 +132,7 @@
           <h2 class="tut-title">発表を終えて</h2>
           <div class="tut-rows">
             <div class="tut-row"><img class="tut-shot" src="img/tutorial/reflect.jpg" alt="発表のいろ">
-              <div class="tut-note"><h3>発表の色</h3><p>発表のあいだの様子が、8つの方向の色のグラフとことばで出てくるよ。点数はつけないよ。</p></div></div>
+              <div class="tut-note"><h3>発表の色</h3><p>発表のあいだの様子が、8つの方向の色のグラフで出てくるよ。わたしからの「ひとこと」もあるよ。点数はつけないよ。</p></div></div>
             <div class="tut-row"><img class="tut-shot" src="img/tutorial/drops.jpg" alt="しずく">
               <div class="tut-note"><h3>しずく</h3><p>これまでの発表の色が、しずくになってたまっていくよ。</p></div></div>
           </div>
@@ -139,10 +140,12 @@
       </section>
 
       <!-- 7. さいご -->
-      <section class="tut-step tut-last" aria-label="さいご">
+      <section class="tut-step tut-last" data-mei="flag" aria-label="さいご">
         <div class="tut-say tut-say-big"><p>くり返しふりかえって、<br>発表する自分に自信を持てるようになろうね！</p></div>
-        <img class="tut-mei tut-mei-flag" src="img/mei-tutorial-flag.png" alt="おうえんの旗を持ったメイちゃん">
+        <img class="tut-mei tut-mei-flag mei-img" src="img/mei-tutorial-flag.png" alt="おうえんの旗を持ったメイちゃん">
       </section>
+      <!-- Live2Dのメイちゃん（ステップごとに場所を変える） -->
+      <div id="mei-tut-host" class="mei-host mei-tut-host" data-pos="center" aria-hidden="true"></div>
     </div>
 
     <nav class="tut-nav" aria-label="チュートリアルの移動">
@@ -157,7 +160,8 @@
     <div class="grad-stage">
       <h1 class="grad-title" id="grad-title" tabindex="-1">卒業</h1>
       <div class="tut-say tut-say-big grad-say"><p id="grad-line"></p></div>
-      <img class="grad-mei" id="grad-mei" src="img/mei-tutorial-flag.png" alt="">
+      <img class="grad-mei mei-img" id="grad-mei" src="img/mei-tutorial-flag.png" alt="">
+      <div id="mei-grad-host" class="mei-host mei-grad-host" aria-hidden="true"></div>
       <div class="grad-after" id="grad-after" hidden>
         <p id="grad-note"></p>
       </div>
@@ -319,12 +323,17 @@
         </div>
         <div class="hero-buddy">
           <div class="bubble" id="reflect-bubble">おつかれさま！</div>
-          <img id="reflect-chara" src="img/mei-chan-smile.png" alt="">
+          <div id="mei-reflect-host" class="mei-host mei-reflect-host"></div>
+          <img class="mei-img" id="reflect-chara" src="img/mei-chan-smile.png" alt="">
         </div>
       </header>
 
       <section class="card" id="field-card">
         <h2><span class="num">1</span>発表のいろ</h2>
+        <div class="mei-comment" id="mei-comment" hidden>
+          <p class="mei-comment-who"><span id="mei-comment-who">メイちゃんのひとこと</span> <small id="mei-comment-by"></small></p>
+          <p class="mei-comment-text" id="mei-comment-text" aria-live="polite"></p>
+        </div>
         <div class="emo-layout">
           <figure class="emo-figure">
             <canvas id="emo-field" class="emo-field" role="img" aria-label="発表のいろ"></canvas>
@@ -351,7 +360,7 @@
 
       <section class="card ask-card" id="ask-card" hidden>
         <div class="ask-row">
-          <img src="img/mei-chan-smile.png" alt="" class="ask-chara" id="ask-chara">
+          <img src="img/mei-chan-smile.png" alt="" class="ask-chara mei-img" id="ask-chara">
           <div>
             <p class="ask-q" id="ask-q">もう、メイちゃんがいなくても大丈夫？</p>
             <div class="btn-row">

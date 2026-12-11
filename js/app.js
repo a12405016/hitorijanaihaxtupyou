@@ -3,7 +3,7 @@ import { loadPdf, renderPage } from './slides.js';
 import { MeiCompanion } from './mei-live2d.js';
 import { BuddyBrain, MODELS, detectSigns } from './buddy-ai.js';
 import { SessionRecorder, initReflection, showReflection } from './reflection.js';
-import { profile, login, logout, resume, isConfigured, validId, validPassword, setStatus } from './profile.js';
+import { profile, login, logout, resume, hasSavedLogin, isConfigured, validId, validPassword, setStatus } from './profile.js';
 import { SURVEY_URL } from './config.js';
 
 const $ = (id) => document.getElementById(id);
@@ -74,6 +74,7 @@ function dissolve(from, to) {
     if (!from || from.hidden || reduceMotion()) {
       if (from) from.hidden = true;
       to.hidden = false;
+      syncMei(); // Live2Dのメイちゃんを、入ってきた画面に移す
       window.scrollTo({ top: 0 });
       return;
     }
@@ -82,6 +83,7 @@ function dissolve(from, to) {
     from.classList.add('leaving');
     to.classList.add('entering');
     to.hidden = false;
+    syncMei(); // Live2Dのメイちゃんを、入ってきた画面に移す
     window.scrollTo({ top: 0 });
     void to.offsetWidth;
     from.classList.add('gone');
@@ -154,12 +156,12 @@ $('pw-toggle').onclick = () => {
   $('pw-toggle').setAttribute('aria-pressed', String(show));
 };
 $('login-skip').onclick = () => {
-  try { sessionStorage.setItem('auth:guest', '1'); } catch { }
+  try { localStorage.setItem('auth:guest', '1'); } catch { } // 次に開いたときも、ログインせずに使う
   afterLogin();
 };
 $('logout-btn').onclick = () => {
   logout();
-  try { sessionStorage.removeItem('auth:guest'); } catch { }
+  try { localStorage.removeItem('auth:guest'); } catch { }
   dissolve($('setup'), $('login'));
 };
 
@@ -191,7 +193,10 @@ $('survey-done').onclick = () => {
 };
 
 // ログインのあとはチュートリアル（見たあとは準備画面）
+// 同じ人（このブラウザで同じ学籍番号、またはログインなし）が前に見ていたら、チュートリアルはとばす
+const tutorialKey = () => `tutorial:seen:${profile.uid}`;
 function afterLogin() {
+  if (store.get(tutorialKey(), false)) return backToSetup($('login'));
   openTutorial($('login'));
 }
 
@@ -231,28 +236,40 @@ applyAway();
 
 // ---- キャラクター ----
 // Live2Dのメイちゃん（matie-mei-live2d から移植）
+// Live2Dのモデルは一つだけ。いま見えている画面の枠（ホスト）に移して使う。
+// 読みこみ中・読みこめなかったときは、これまでの絵（線画のメイちゃん）を出しておく
+let meiFailed = false;
 const mei = new MeiCompanion((message, error) => {
   $('mei-status').textContent = message;
   $('mei-status').classList.toggle('error', error);
-  $('mei-presenter-status').textContent = error ? message : '';
-  $('mei-presenter-status').hidden = !error;
+  if (error && !meiFailed) { meiFailed = true; syncMei(); }
 });
+const MEI_HOSTS = {
+  login: 'mei-login-host', tutorial: 'mei-tut-host', setup: 'mei-setup-host',
+  presenter: 'mei-presenter-host', reflection: 'mei-reflect-host', graduation: 'mei-grad-host'
+};
 function syncMei() {
-  const enabled = state.kind === 'live2d';
-  $('setup-chara').hidden = enabled;
-  $('chara-preview').hidden = enabled;
-  $('chara').hidden = enabled;
-  $('mei-setup-host').hidden = !enabled;
-  $('mei-presenter-host').hidden = !enabled;
-  $('mei-status').hidden = !enabled;
-  if (!enabled) $('mei-presenter-status').hidden = true;
+  const want = state.kind === 'live2d' && !meiFailed;
+  const live = want && !!mei.model; // 読みこめたら絵と入れかえる
+  document.body.classList.toggle('mei-live', live);
+  $('setup-chara').hidden = live;
+  $('chara-preview').hidden = live;
+  $('chara').hidden = live;
+  $('mei-setup-host').hidden = !live;
+  $('mei-presenter-host').hidden = !live;
+  $('mei-status').hidden = state.kind !== 'live2d';
+  $('mei-presenter-status').hidden = true;
   $('character-kind').value = state.kind;
-  const host = $('presenter').hidden ? $('mei-setup-host') : $('mei-presenter-host');
+  const screen = current();
+  const host = $(MEI_HOSTS[screen?.id] || 'mei-setup-host');
   mei.setPresenting(!$('presenter').hidden);
-  return mei.mount(host, enabled);
+  return mei.mount(host, want).then(() => {
+    if (want && !live && mei.model && !meiFailed) return syncMei();
+  });
 }
 $('character-kind').addEventListener('change', (e) => {
   state.kind = e.target.value;
+  if (state.kind === 'live2d') meiFailed = false; // もう一度読みこんでみる
   store.set('matie-character-kind', state.kind);
   syncMei();
 });
@@ -453,6 +470,9 @@ let audienceWin = null;
 let t0 = 0, timerId = 0, checkId = 0;
 let voice = null, gaze = null;
 let lastCheerAt = 0, lastLine = '', reachedLast = false;
+// AIに渡す材料：サインが何回つづけて出ているか・出した声かけの記録・効いたかどうかの確認待ち
+let streaks = {}, cheerLog = [], pending = null, quietCount = 0;
+const lineStats = () => profile.get('lineStats', {});
 
 $('start').addEventListener('click', () => {
   deck = state.order.filter((p) => !state.hidden.has(p));
@@ -485,6 +505,7 @@ async function enterPresenter() {
   idx = 0;
   shownIdx = 0;
   recorder.start();
+  streaks = {}; cheerLog = []; pending = null; quietCount = 0; lastCheerAt = 0; lastLine = '';
   reachedLast = deck.length === 1;
   $('setup').hidden = true;
   $('presenter').hidden = false;
@@ -649,19 +670,52 @@ async function startSensors() {
 async function check() {
   const metrics = { ...(voice?.collect() || {}), ...(gaze?.collect() || {}) };
   const { signs, score } = detectSigns(metrics);
+  const present = new Set(signs.map((x) => x.key));
+  for (const k of Object.keys(streaks)) if (!present.has(k)) delete streaks[k];
+  for (const k of present) streaks[k] = (streaks[k] || 0) + 1;
+  trackEffect(present);
   updateSensor(metrics, signs, score);
   recorder.add(idx, metrics); // ふりかえり用（数値だけ）
   if (away()) return;         // 卒業中は声をかけない（記録はつづける）
 
   const now = Date.now();
-  if (score < SPEAK_SCORE || now - lastCheerAt < COOLDOWN_MS || brain.busy) return;
-  lastCheerAt = now;
+  if (score < SPEAK_SCORE) { quietCount = 0; return; }
+  if (now - lastCheerAt < COOLDOWN_MS || brain.busy) return;
   const line = await brain.cheer({
-    signs, name: state.charName, slide: idx + 1, total: deck.length, last: lastLine
+    signs, score, streaks: { ...streaks }, slide: idx + 1, total: deck.length,
+    elapsedSec: (now - t0) / 1000, last: lastLine,
+    lastAgoSec: lastLine ? (now - lastCheerAt) / 1000 : null,
+    lastHelped: cheerLog.at(-1)?.helped ?? null,
+    stats: lineStats(), quietCount, name: state.charName
   });
   if ($('presenter').hidden) return;
+  if (line === null) { quietCount++; return; } // AIが「今は見守る」を選んだ
+  quietCount = 0;
+  lastCheerAt = Date.now();
   lastLine = line;
+  const entry = { line, key: signs[0]?.key || 'default', slide: idx, helped: null };
+  cheerLog.push(entry);
+  if (signs.length) pending = { entry, checks: 0 };
   showBubble(line);
+}
+
+// 声かけのあと、そのサインが次の2回（約10秒）のうちに消えたら「効いた」として、その人ごとに覚える
+function trackEffect(present) {
+  if (!pending) return;
+  pending.checks++;
+  if (!present.has(pending.entry.key)) settle(true);
+  else if (pending.checks >= 2) settle(false);
+}
+function settle(helped) {
+  const { entry } = pending;
+  pending = null;
+  entry.helped = helped;
+  const stats = lineStats();
+  const s = stats[entry.line] || { shown: 0, helped: 0 };
+  s.shown++;
+  if (helped) s.helped++;
+  stats[entry.line] = s;
+  profile.set('lineStats', stats);
 }
 
 function updateSensor(m, signs, score) {
@@ -676,7 +730,8 @@ function updateSensor(m, signs, score) {
     `下向き       ${fmt(m.lookDownRatio)}`,
     `目線の移動   ${fmt(m.gazeShiftsPerMin, '回/分')}`,
     `まばたき     ${fmt(m.blinksPerMin, '回/分')}`,
-    `AI           ${brain.ready ? 'ブラウザ内AI' : '用意したことば'}`
+    `AI           ${brain.ready ? 'ブラウザ内AI' : '用意したことば'}${brain.lastDecision === 'quiet' ? '（さっきは見守りを選んだ）' : ''}`,
+    `声かけ       ${cheerLog.length}回（そのあと落ちついた ${cheerLog.filter((c) => c.helped).length}回）`
   ].join('\n');
 }
 
@@ -696,11 +751,12 @@ function endPresentation() {
   mei.setSpeaking(false);
   setMood('normal');
   $('presenter').hidden = true;
-  syncMei(); // Live2Dを準備画面の枠にもどしておく
   startWarmBackground();
   document.title = 'ふりかえり｜ひとりじゃない発表';
   $('reflection').classList.toggle('away', away());
-  showReflection({ recorder, deckLength: deck.length, charName: state.charName });
+  pending = null; // 終わる直前の声かけは、効いたかどうか分からないので数えない
+  showReflection({ recorder, deckLength: deck.length, charName: state.charName, cheers: cheerLog, durationSec: (Date.now() - t0) / 1000 });
+  syncMei().then(() => { if (!$('reflection').hidden && !away()) mei.play('happy'); }); // ふりかえりの画面へ
 }
 
 function backToSetup(from) {
@@ -712,7 +768,9 @@ function backToSetup(from) {
 
 initReflection({
   onDone: () => backToSetup($('reflection')),
-  onGraduate: (info) => startGraduation(info)
+  onGraduate: (info) => startGraduation(info),
+  // ふりかえりの「ひとこと」：AIがあれば書いてもらう（なければ reflection.js が用意した文）
+  comment: (facts) => (brain.ready ? brain.reflect({ facts, name: state.charName }) : Promise.resolve(null))
 });
 
 // ===================== チュートリアル =====================
@@ -731,13 +789,21 @@ function showTutStep(i) {
   const last = tutIdx === tutSteps.length - 1;
   $('tut-next').textContent = last ? 'はじめる！' : 'つぎへ →';
   $('tut-skip').hidden = last;
+  // Live2Dのメイちゃん：はじめの2枚はまんなか、説明のあいだは休み、さいごは右下で喜ぶ
+  const pos = tutSteps[tutIdx].dataset.mei || 'none';
+  $('mei-tut-host').dataset.pos = pos;
+  if (pos === 'center' && tutIdx === 0) setTimeout(() => mei.play('hello'), 700);
+  if (pos === 'flag') setTimeout(() => mei.play('happy'), 700);
 }
 function openTutorial(from) {
   showTutStep(0);
   document.title = 'チュートリアル｜ひとりじゃない発表';
   return dissolve(from, $('tutorial')).then(() => $('tut-next').focus());
 }
-function closeTutorial() { return backToSetup($('tutorial')); }
+function closeTutorial() {
+  store.set(tutorialKey(), true);
+  return backToSetup($('tutorial'));
+}
 $('tut-prev').onclick = () => showTutStep(tutIdx - 1);
 $('tut-next').onclick = () => (tutIdx === tutSteps.length - 1 ? closeTutorial() : showTutStep(tutIdx + 1));
 $('tut-skip').onclick = closeTutorial;
@@ -762,6 +828,7 @@ function startGraduation({ charName, done }) {
   const once = () => { if (!settled) { settled = true; done?.(); } };
   grad = { lines, i: 0, charName, done: once, finished: false };
   $('grad-mei').src = isMei() ? 'img/mei-tutorial-flag.png' : state.character;
+  $('mei-grad-host').classList.remove('farewell');
   $('grad-title').textContent = `${charName}からの卒業`;
   showGradStep(0);
   document.title = '卒業｜ひとりじゃない発表';
@@ -780,6 +847,9 @@ function showGradStep(i) {
     $('grad-line').classList.add('fade');
   }
   $('grad-mei').classList.toggle('farewell', end);
+  $('mei-grad-host').classList.toggle('farewell', end);
+  if (i === 0) setTimeout(() => mei.play('surprised'), 700);
+  if (i === g.lines.length - 1) mei.play('happy');
   $('grad-after').hidden = !end;
   $('grad-prev').disabled = i === 0 || end;
   $('grad-next').textContent = end ? '準備画面へ' : 'つぎへ →';
@@ -802,15 +872,16 @@ $('grad-next').onclick = () => {
 // 同じタブで再読みこみしたとき（ログイン中・ログインせずに使っている）は準備画面から
 (async () => {
   let guest = false;
-  try { guest = sessionStorage.getItem('auth:guest') === '1'; } catch { }
+  try { guest = localStorage.getItem('auth:guest') === '1'; } catch { }
   let resumed = null;
-  try { if (sessionStorage.getItem('auth:token')) { $('login-msg').textContent = 'ログインをつづけています…'; resumed = await resume(); } } catch { }
+  try { if (hasSavedLogin()) { $('login-msg').textContent = 'ログインをつづけています…'; resumed = await resume(); } } catch { }
   $('login-msg').textContent = '';
   refreshLogin();
   if ((resumed || guest) && !$('login').hidden) {
     $('login').hidden = true;
     $('setup').hidden = false;
     syncMei();
+    if (resumed?.offline) $('login-who').textContent += '（いまはオフライン・記録はあとで送ります）';
   }
 })();
 

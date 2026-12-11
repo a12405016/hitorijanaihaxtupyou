@@ -7,9 +7,10 @@ const ls = {
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; } },
   del(k) { try { localStorage.removeItem(k); } catch { } }
 };
-const ss = {
-  get(k) { try { return sessionStorage.getItem(k); } catch { return null; } },
-  set(k, v) { try { v === null ? sessionStorage.removeItem(k) : sessionStorage.setItem(k, v); } catch { } }
+// ログインの状態（学籍番号と合言葉token）。ブラウザを閉じても残す（ログアウトで消える）。パスワードは保存しない
+const auth = {
+  get(k) { try { return localStorage.getItem(k); } catch { return null; } },
+  set(k, v) { try { v === null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch { } }
 };
 
 let uid = 'local';
@@ -107,8 +108,8 @@ async function enter(id, action, body) {
     profile.set('history', data.history || []);
     profile.set('status', data.status || 'with');
     profile.set('askedAt', Number.isFinite(data.askedAtSession) ? data.askedAtSession : -99);
-    ss.set('auth:uid', id);
-    ss.set('auth:token', token);
+    auth.set('auth:uid', id);
+    auth.set('auth:token', token);
     await flush();
     changed();
     return data;
@@ -121,18 +122,29 @@ async function enter(id, action, body) {
 export function logout() {
   uid = 'local';
   token = '';
-  ss.set('auth:uid', null);
-  ss.set('auth:token', null);
+  auth.set('auth:uid', null);
+  auth.set('auth:token', null);
   changed();
 }
 
-// 同じタブで再読みこみしたときは、ログインをつづける（パスワードは保存せず、合言葉tokenで）
+export const hasSavedLogin = () => !!(auth.get('auth:uid') && auth.get('auth:token'));
+
+// 前にログインしていたら、そのままつづける（パスワードは保存せず、合言葉tokenで）
+// 合言葉が古くなっていたらログイン画面へ。ネットにつながらないだけなら、ログインしたまま（記録はあとで送る）
 export async function resume() {
-  const id = ss.get('auth:uid'), t = ss.get('auth:token');
+  const id = auth.get('auth:uid'), t = auth.get('auth:token');
   if (!id || !t || !isConfigured()) return null;
   token = t;
   try { return await enter(id, 'resume', {}); }
-  catch { uid = 'local'; token = ''; ss.set('auth:uid', null); ss.set('auth:token', null); return null; }
+  catch (e) {
+    if (e.message === 'bad_token' || e.message === 'old_server' || e.message === 'no_user') {
+      uid = 'local'; token = ''; auth.set('auth:uid', null); auth.set('auth:token', null);
+      return null;
+    }
+    uid = id; token = t; // つながらないだけ：このブラウザの記録でつづける
+    changed();
+    return { offline: true };
+  }
 }
 
 // ---------- 記録 ----------
